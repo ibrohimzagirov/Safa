@@ -22,6 +22,9 @@ const isCodexSeatbeltSandbox = process.env.CODEX_SANDBOX === "seatbelt";
 const managedLinux = readExecutionProfile() === "managed-linux";
 
 const localBindingConfig = {
+  // Worker name on Cloudflare; Workers Builds requires it to match the
+  // dashboard's Worker.
+  name: "safa",
   main: "./worker/index.ts",
   compatibility_flags: ["nodejs_compat"],
   d1_databases: d1
@@ -30,6 +33,9 @@ const localBindingConfig = {
           binding: d1,
           database_name: deployD1Name || "site-creator-d1",
           database_id: deployD1Id || SITE_CREATOR_PLACEHOLDER_DATABASE_ID,
+          // Relative to dist/server/wrangler.json, so the built config can
+          // apply drizzle migrations with `wrangler d1 migrations apply`.
+          migrations_dir: "../../drizzle",
         },
       ]
     : [],
