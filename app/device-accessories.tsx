@@ -1,0 +1,4 @@
+import React from 'react';
+import {deviceAccessories,type DeviceAccessory} from '../lib/device-types';
+export function DeviceAccessoryFields({ar,name='accessories',current=[]}:{ar:boolean;name?:string;current?:DeviceAccessory[]}){return <fieldset className="device-accessories"><legend>{ar?'إضافات الجهاز · اختياري':'Дополнительно · необязательно'}</legend><input type="hidden" name={name+':present'} value="1"/><div>{deviceAccessories.map(a=><label key={a.id}><input type="checkbox" name={name} value={a.id} defaultChecked={current.includes(a.id)}/><span>{ar?a.ar:a.ru}</span></label>)}</div></fieldset>}
+export function DeviceAccessoryInfo({ar,accessories=[]}:{ar:boolean;accessories?:DeviceAccessory[]}){const selected=deviceAccessories.filter(a=>accessories.includes(a.id));return selected.length?<p className="footnote">{ar?'إضافات الجهاز':'Дополнительно'}: {selected.map(a=>ar?a.ar:a.ru).join(' · ')}</p>:null}

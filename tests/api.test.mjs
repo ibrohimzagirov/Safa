@@ -1,0 +1,12 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+const base=process.env.SAFA_TEST_URL||'http://127.0.0.1:5173';
+if(!/^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(base))throw Error('API tests are restricted to local development');
+const login=await fetch(base+'/signin-with-chatgpt?return_to=/',{redirect:'manual'});
+const cookie=login.headers.getSetCookie().map(s=>s.split(';')[0]).join('; ');
+const get=async(mode='demo')=>{const r=await fetch(base+'/api/workspace?mode='+mode,{headers:{cookie}});assert.equal(r.status,200);return r.json()};
+const post=(body,origin=base)=>fetch(base+'/api/workspace?mode=demo',{method:'POST',headers:{cookie,'Content-Type':'application/json',...(origin?{Origin:origin}:{})},body:JSON.stringify(body)});
+test('Anonymous API requests are rejected',async()=>{const r=await fetch(base+'/api/workspace');assert.equal(r.status,401)});
+test('State remains separated by demo/live mode',async()=>{const demo=await get(),live=await get('live');assert.ok(demo.state.customers.length>0);assert.equal(live.state.customers.length,0);assert.equal(live.state.invoices.length,0)});
+test('Mutations reject cross-origin requests',async()=>{const current=await get();const body={revision:current.revision,requestId:crypto.randomUUID(),action:{type:'expense',name:'Test',amount:100}};assert.equal((await post(body,'https://untrusted.example')).status,403);assert.equal((await post(body,null)).status,403)});
+test('Concurrent revision protection and idempotent retry prevent double writes',async()=>{const current=await get();const id=crypto.randomUUID();const body={revision:current.revision,requestId:id,action:{type:'expense',name:'LOCAL API CHECK',amount:1}};const saved=await post(body);assert.equal(saved.status,200);const first=await saved.json();assert.equal(first.revision,current.revision+1);const retried=await post(body);assert.equal(retried.status,200);const second=await retried.json();assert.equal(second.revision,first.revision);assert.equal(second.state.expenses.length,first.state.expenses.length);const stale=await post({...body,requestId:crypto.randomUUID()});assert.equal(stale.status,409);const reloaded=await get();assert.equal(reloaded.revision,first.revision);assert.equal(reloaded.state.expenses[0].amount,1)});

@@ -1,0 +1,8 @@
+import type {Customer} from './model.ts';
+export type HomePoint={lat:number;lng:number};
+export function validPoint(value:unknown):value is HomePoint {const p=value as HomePoint;return !!p&&typeof p.lat==='number'&&typeof p.lng==='number'&&Number.isFinite(p.lat)&&Number.isFinite(p.lng)&&Math.abs(p.lat)<=90&&Math.abs(p.lng)<=180}
+export function parseCoordinates(value:string):HomePoint|undefined{const match=value.trim().match(/^(-?\d+(?:\.\d+)?)\s*[,،]\s*(-?\d+(?:\.\d+)?)$/);if(!match)return;const p={lat:Number(match[1]),lng:Number(match[2])};return validPoint(p)?p:undefined}
+export function pointFromLink(value:string):HomePoint|undefined{try{const u=new URL(value);if(u.protocol!=='https:'||!(/(^|\.)google\.(com|com\.sa)$/.test(u.hostname)||u.hostname==='maps.google.com'))return;const query=u.searchParams.get('query')??u.searchParams.get('q');if(query){const p=parseCoordinates(query);if(p)return p}const data=decodeURIComponent(u.pathname).match(/!3d(-?[\d.]+)!4d(-?[\d.]+)/);if(data)return parseCoordinates(data[1]+','+data[2]);}catch{}return undefined}
+export function homeAddress(c:Partial<Customer>){return [c.city||'المدينة المنورة',c.district,c.street,c.building,c.address].filter(Boolean).join('، ')}
+export function mapSearchUrl(query:string){return 'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(query)}
+export function homeMapUrl(c:Partial<Customer>,directions=false){const p=validPoint(c.locationPoint)?c.locationPoint:pointFromLink(c.location??'');if(!p&&c.location?.startsWith('https://'))return c.location;const query=p?p.lat+','+p.lng:homeAddress(c);return directions?'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination='+encodeURIComponent(query):mapSearchUrl(query)}

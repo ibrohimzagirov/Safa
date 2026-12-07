@@ -1,0 +1,20 @@
+import {DomainError} from '../../../../lib/model';
+import {supportedMime,mediaKind,attachmentLimit} from '../../../../lib/conversations';
+import {chatContext,chatJson,chatError,limitedBody,mediaKey,mediaIdValid,chatState,metaFetch} from '../../../../lib/chat-server';
+export const dynamic='force-dynamic';
+export async function POST(request:Request){try{
+ const c=await chatContext(request,true);if(!c.env.BUCKET)throw new DomainError('storage');await chatState(c);
+ const bytes=await limitedBody(request,17*1024*1024),form=await new Response(bytes,{headers:{'Content-Type':request.headers.get('content-type')??''}}).formData(),file=form.get('file');
+ if(!(file instanceof File))throw new DomainError('invalid');const mime=file.type.split(';')[0],kind=mediaKind(mime);if(!kind||!supportedMime(mime,c.mode==='demo'))throw new DomainError('file_type');if(!file.size||file.size>attachmentLimit(mime))throw new DomainError('too_large');
+ const id=crypto.randomUUID(),name=file.name.replace(/[\r\n\x00-\x1f]/g,'').slice(0,160)||'file';
+ await c.env.BUCKET.put(mediaKey(c,id),file.stream(),{httpMetadata:{contentType:mime},customMetadata:{name}});
+ return chatJson({attachment:{id,name,mime,size:file.size,kind}});
+ }catch(e){return chatError(e)}}
+export async function GET(request:Request){try{
+ const c=await chatContext(request),params=new URL(request.url).searchParams;let id=params.get('id')??'',attachment;
+ if(params.has('message')){const {state}=await chatState(c),m=state.inbox?.find(m=>m.id===params.get('message'));if(!m?.attachment)throw new DomainError('missing');attachment=m.attachment;id=attachment.id??'';
+  if(!id&&attachment.providerId){if(!/^\d{1,100}$/.test(attachment.providerId))throw new DomainError('invalid');const cacheId='incoming-'+attachment.providerId;if(c.env.BUCKET){const cached=await c.env.BUCKET.get(mediaKey(c,cacheId));if(cached)return new Response(cached.body,{headers:mediaHeaders(cached.httpMetadata?.contentType??attachment.mime,attachment.name,params.has('download'))})}if(!/^\d{1,100}$/.test(attachment.providerId))throw new DomainError('invalid');const r=await metaFetch(c.env,attachment.providerId+'?phone_number_id='+encodeURIComponent(c.env.WA_PHONE_NUMBER_ID??''));const data:any=await r.json();if(!r.ok||!data.url)throw new DomainError('media_expired');const url=new URL(data.url);if(url.protocol!=='https:'||!(url.hostname==='lookaside.fbsbx.com'||url.hostname.endsWith('.fbcdn.net')||url.hostname==='graph.facebook.com'))throw new DomainError('media_expired');if(Number(data.file_size)>16*1024*1024)throw new DomainError('too_large');const download=await fetch(url,{headers:{Authorization:'Bearer '+c.env.WA_ACCESS_TOKEN},redirect:'error',signal:AbortSignal.timeout(20000)});if(!download.ok)throw new DomainError('media_expired');const bytes=await limitedBody(new Request(request.url,{method:'POST',body:download.body,duplex:'half'} as RequestInit),16*1024*1024);const mime=String(data.mime_type??attachment.mime).split(';')[0];if(!supportedMime(mime))throw new DomainError('file_type');if(c.env.BUCKET)await c.env.BUCKET.put(mediaKey(c,cacheId),bytes,{httpMetadata:{contentType:mime},customMetadata:{name:attachment.name}});return new Response(bytes,{headers:mediaHeaders(mime,attachment.name,params.has('download'))})}
+ }
+ if(!mediaIdValid(id)||!c.env.BUCKET)throw new DomainError('missing');const object=await c.env.BUCKET.get(mediaKey(c,id));if(!object)throw new DomainError('missing');return new Response(object.body,{headers:mediaHeaders(object.httpMetadata?.contentType??'application/octet-stream',object.customMetadata?.name??'file',params.has('download'))});
+ }catch(e){return chatError(e)}}
+function mediaHeaders(mime:string,name:string,download:boolean){const inline=/^(image\/(jpeg|png|webp)|audio\/(mpeg|mp4|ogg|aac|amr|webm)|video\/(mp4|3gpp))$/.test(mime)&&!download;return {'Content-Type':mime,'Content-Disposition':(inline?'inline':'attachment')+"; filename*=UTF-8''"+encodeURIComponent(name),'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; sandbox"}}
