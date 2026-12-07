@@ -34,7 +34,7 @@ API-тесты требуют запущенного локального сер
 Нужны секреты репозитория (Settings → Secrets and variables → Actions):
 
 - `CLOUDFLARE_API_TOKEN` — токен Cloudflare с правами Workers Scripts: Edit и D1: Edit;
-- `CLOUDFLARE_ACCOUNT_ID` — ID аккаунта Cloudflare;
+- `CLOUDFLARE_ACCOUNT_ID` — ID аккаунта Cloudflare (необязательно, если у токена один аккаунт);
 - `APP_PASSWORD` — общий пароль для входа в Safa.
 
 Когда задан `APP_PASSWORD`, вход через ChatGPT заменяется входом по паролю (`worker/password-auth.ts`). Хранилище R2 в этой публикации не подключается: без него не работают вложения WhatsApp и кэш PDF-чеков.
