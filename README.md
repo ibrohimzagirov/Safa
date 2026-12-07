@@ -29,15 +29,15 @@ API-тесты требуют запущенного локального сер
 
 ## Публикация на Cloudflare
 
-Safa публикуется через Cloudflare Workers Builds: Worker `safa` подключён к этому репозиторию, и каждый push в `main` собирает и выкладывает приложение.
+Каждый push в `main` выкладывает Safa на Cloudflare через GitHub Actions (`.github/workflows/deploy.yml`). Workflow сам создаёт базу D1 `safa-db`, применяет миграции из `drizzle/`, при необходимости регистрирует адрес workers.dev и публикует Worker `safa`. Адрес сайта выводится в итогах запуска.
 
-Настройки Worker → Settings → Build:
+Секреты репозитория (Settings → Secrets and variables → Actions):
 
-- Build command: `npm run build`
-- Deploy command: `npx wrangler d1 migrations apply safa-db --remote --config dist/server/wrangler.json && npx wrangler deploy --config dist/server/wrangler.json`
-- Build variables: `SAFA_D1_DATABASE_ID` (ID базы D1 `safa-db`), `SAFA_D1_DATABASE_NAME=safa-db`
+- `CLOUDFLARE_API_TOKEN` — токен Cloudflare с правами Workers Scripts: Edit, D1: Edit и Account Settings: Read;
+- `APP_PASSWORD` — общий пароль для входа в Safa;
+- `CLOUDFLARE_ACCOUNT_ID` — необязательно, если у токена один аккаунт.
 
-Секрет Worker `APP_PASSWORD` включает вход по общему паролю вместо ChatGPT (`worker/password-auth.ts`). Хранилище R2 в этой публикации не подключается: без него не работают вложения WhatsApp и кэш PDF-чеков.
+Когда задан `APP_PASSWORD`, вход через ChatGPT заменяется входом по паролю (`worker/password-auth.ts`). Хранилище R2 в этой публикации не подключается: без него не работают вложения WhatsApp и кэш PDF-чеков.
 
 ## Документация
 
