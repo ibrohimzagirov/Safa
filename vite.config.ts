@@ -11,27 +11,41 @@ const SITE_CREATOR_PLACEHOLDER_DATABASE_ID =
 
 const { d1, r2 } = hostingConfig;
 
+// Self-hosted Cloudflare deploys pass their own resource IDs at build time
+// (see .github/workflows/deploy.yml). Without them the local placeholders stay.
+const deployD1Id = process.env.SAFA_D1_DATABASE_ID;
+const deployD1Name = process.env.SAFA_D1_DATABASE_NAME;
+const deployR2Bucket = process.env.SAFA_R2_BUCKET;
+
 // macOS Seatbelt blocks FSEvents, so Codex previews need polling for HMR.
 const isCodexSeatbeltSandbox = process.env.CODEX_SANDBOX === "seatbelt";
 const managedLinux = readExecutionProfile() === "managed-linux";
 
 const localBindingConfig = {
+  // Worker name on Cloudflare; Workers Builds requires it to match the
+  // dashboard's Worker.
+  name: "safa",
   main: "./worker/index.ts",
   compatibility_flags: ["nodejs_compat"],
   d1_databases: d1
     ? [
         {
           binding: d1,
-          database_name: "site-creator-d1",
-          database_id: SITE_CREATOR_PLACEHOLDER_DATABASE_ID,
+          database_name: deployD1Name || "site-creator-d1",
+          database_id: deployD1Id || SITE_CREATOR_PLACEHOLDER_DATABASE_ID,
+          // Relative to dist/server/wrangler.json, so the built config can
+          // apply drizzle migrations with `wrangler d1 migrations apply`.
+          migrations_dir: "../../drizzle",
         },
       ]
     : [],
-  r2_buckets: r2
+  // A deploy without an R2 bucket skips the binding; only WhatsApp media and
+  // PDF receipt caching need it.
+  r2_buckets: r2 && (!deployD1Id || deployR2Bucket)
     ? [
         {
           binding: r2,
-          bucket_name: "site-creator-r2",
+          bucket_name: deployR2Bucket || "site-creator-r2",
         },
       ]
     : [],

@@ -27,6 +27,18 @@ npm run build
 
 API-тесты требуют запущенного локального сервера и изменяют только тестовые данные. WhatsApp требует собственного подключения Meta Business Platform; см. `integrations/whatsapp-relay/README.md` и `docs/whatsapp-receipts.md`.
 
+## Публикация на Cloudflare
+
+Каждый push в `main` выкладывает Safa на Cloudflare через GitHub Actions (`.github/workflows/deploy.yml`). Workflow сам создаёт базу D1 `safa-db`, применяет миграции из `drizzle/`, при необходимости регистрирует адрес workers.dev и публикует Worker `safa`. Адрес сайта выводится в итогах запуска.
+
+Секреты репозитория (Settings → Secrets and variables → Actions):
+
+- `CLOUDFLARE_API_TOKEN` — токен Cloudflare с правами Workers Scripts: Edit, D1: Edit и Account Settings: Read;
+- `APP_PASSWORD` — общий пароль для входа в Safa;
+- `CLOUDFLARE_ACCOUNT_ID` — необязательно, если у токена один аккаунт.
+
+Когда задан `APP_PASSWORD`, вход через ChatGPT заменяется входом по паролю (`worker/password-auth.ts`). Хранилище R2 в этой публикации не подключается: без него не работают вложения WhatsApp и кэш PDF-чеков.
+
 ## Документация
 
 Подробности функций и этапов разработки сохранены в [документации проекта](docs/project-notes.md). Некоторые разделы описывают ранние версии; актуальное поведение определяется текущим кодом.
