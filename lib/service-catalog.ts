@@ -22,8 +22,8 @@ export function replacementIndexes(device:Device,typeId:string){
  const legacy:Record<string,string[]>={primary:['pp','gac','cto'],boost:['post','mineral','alkaline'],membrane:['ro']};
  return device.components.flatMap((f,i)=>f.typeId===typeId||legacy[typeId]?.includes(f.typeId??'')?[i]:[]);
 }
-export function serviceQuote(s:State,customerId:string,ids:string[],parts:{productId:string;qty:number}[]=[],workIds:string[]=[]){
- const discount=s.customers.find(c=>c.id===customerId)?.serviceDiscount??0;
+export function serviceQuote(s:State,customerId:string,ids:string[],parts:{productId:string;qty:number}[]=[],workIds:string[]=[],override?:number){
+ const discount=override??s.customers.find(c=>c.id===customerId)?.serviceDiscount??0;
  const catalog=serviceCatalog(s);
  const lines=[...catalog.filter(r=>ids.includes(r.id)&&r.product).map(r=>({product:r.product!,qty:1,name:r.ar,nonStock:false})),...parts.flatMap(p=>{const product=s.products.find(x=>x.id===p.productId);return product?[{product,qty:p.qty,name:product.ar,nonStock:false}]:[]})];
  for(const work of s.settings.workServices??[])if(work.category!=='filter'&&workIds.includes(work.id))lines.push({product:{id:'work:'+work.id,name:work.name,ar:work.name,retail:work.price,cost:0,stock:{},sku:'',category:'service',wholesale:0,bulk:0,minimum:0},qty:1,name:work.name,nonStock:true});

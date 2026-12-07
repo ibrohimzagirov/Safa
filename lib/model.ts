@@ -26,7 +26,7 @@ export type ChatAttachment = {id?:string;providerId?:string;name:string;mime:str
 export type InboxMessage = {id:string;phone:string;senderId?:string;customerId:string;name:string;body:string;type:string;timestamp:string;read:boolean;direction?:'in'|'out';status?:'pending'|'sent'|'delivered'|'read'|'failed'|'unknown'|'demo';providerId?:string;replyTo?:string;starred?:boolean;attachment?:ChatAttachment;errorCode?:string;homeId?:string};
 export type ChatPreferences = {pinned?:boolean;archived?:boolean;unread?:boolean};
 export type ServiceZone = {id:string;name:string;districts:string[];primary:string;backup:string};
-export type State = {shiftClosures?:ShiftClosure[];wholesaleAccounts?:WholesaleAccount[];wholesaleOrders?:WholesaleOrder[];wholesaleCredits?:WholesaleCredit[]; inbox?:InboxMessage[]; chats?:Record<string,ChatPreferences>; maintenance?:Maintenance[]; products:Product[]; customers:Customer[]; devices:Device[]; visits:Visit[]; invoices:Invoice[]; purchases:Purchase[]; expenses:{id:string;date:string;name:string;amount:number}[]; entries:Entry[]; movements:Movement[]; campaigns:Campaign[]; audit:{id:string;date:string;action:string;ref:string}[]; settings:{workServices?:WorkService[];serviceCatalog?:ServiceCatalogEntry[];taxNumber?:string;nationalAddress?:string;commercialRegistration?:string;technicianWarehouses?:{tech:string;warehouse:string}[];technicianAccess?:{email:string;tech:string}[];zones?:ServiceZone[];filterTypes?:FilterType[];name:string;tax:number;techs:string[];warehouses:string[]}; applied:string[] };
+export type State = {shiftClosures?:ShiftClosure[];wholesaleAccounts?:WholesaleAccount[];wholesaleOrders?:WholesaleOrder[];wholesaleCredits?:WholesaleCredit[]; inbox?:InboxMessage[]; chats?:Record<string,ChatPreferences>; maintenance?:Maintenance[]; products:Product[]; customers:Customer[]; devices:Device[]; visits:Visit[]; invoices:Invoice[]; purchases:Purchase[]; expenses:{id:string;date:string;name:string;amount:number}[]; entries:Entry[]; movements:Movement[]; campaigns:Campaign[]; audit:{id:string;date:string;action:string;ref:string}[]; settings:{stockChecks?:boolean;workServices?:WorkService[];serviceCatalog?:ServiceCatalogEntry[];taxNumber?:string;nationalAddress?:string;commercialRegistration?:string;technicianWarehouses?:{tech:string;warehouse:string}[];technicianAccess?:{email:string;tech:string}[];zones?:ServiceZone[];filterTypes?:FilterType[];name:string;tax:number;techs:string[];warehouses:string[]}; applied:string[] };
 export type Action = {type:string; [key:string]:any};
 export class DomainError extends Error { code:string; constructor(code:string){super(code);this.code=code} }
 export const today = () => new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
@@ -89,7 +89,13 @@ export function technicianWarehouse(s:State,tech:string){return s.settings.techn
 export function warehouseLabel(s:State,warehouse:string,ar=false){const tech=s.settings.technicianWarehouses?.find(w=>w.warehouse===warehouse)?.tech;return tech?(ar?'سيارة الفني · ':'Машина · ')+tech:warehouse==='main'?(ar?'المستودع الرئيسي':'Основной склад'):warehouse}
 export function emptyState():State{return {products:[],customers:[],devices:[],visits:[],invoices:[],purchases:[],expenses:[],entries:[],movements:[],campaigns:[],audit:[],applied:[],settings:{name:'Safa',tax:0,techs:[],warehouses:['main']}}}
 function journal(s:State,ref:string,description:string,debit:string,credit:string,amount:number,d=today()){if(amount)s.entries.push({id:id(),date:d,ref,description,debit,credit,amount:num(amount)});}
-function move(s:State,p:Product,warehouse:string,qty:number,reason:string,ref:string){oneOf(warehouse,s.settings.warehouses);if((p.stock[warehouse]??0)+qty<0)fail('stock');p.stock[warehouse]=(p.stock[warehouse]??0)+qty;s.movements.push({id:id(),date:today(),productId:p.id,warehouse,qty,reason,ref})}
+// Stock checks for sales are paused until the main warehouse and the technicians' cars are filled in.
+// While off, sales may take stock below zero and technicians without a car warehouse sell from 'main'.
+// Set settings.stockChecks=true to block sales again when a warehouse does not have enough items.
+export const stockChecks=(s:State)=>s.settings.stockChecks===true;
+// Discount chosen when the order is placed (0-100 %); without it the customer's saved discount is used.
+const orderDiscount=(a:Action,fallback:number)=>a.discount===undefined||a.discount===null||a.discount===''?fallback:num(a.discount,0,50);
+function move(s:State,p:Product,warehouse:string,qty:number,reason:string,ref:string){oneOf(warehouse,s.settings.warehouses);if((stockChecks(s)||reason!=='sale')&&(p.stock[warehouse]??0)+qty<0)fail('stock');p.stock[warehouse]=(p.stock[warehouse]??0)+qty;s.movements.push({id:id(),date:today(),productId:p.id,warehouse,qty,reason,ref})}
 function recordPayment(s:State,inv:Invoice,amount:number,method:'cash'|'bank',tech?:string,note=''){
  num(amount,1,inv.total-inv.paid);oneOf(method,['cash','bank']);
  if(tech){oneOf(tech,s.settings.techs);if(invoiceTechnician(s,inv)!==tech)fail('access');if(s.shiftClosures?.some(c=>c.tech===tech&&c.day===today()))fail('shiftClosed')}
@@ -99,8 +105,9 @@ function recordPayment(s:State,inv:Invoice,amount:number,method:'cash'|'bank',te
 function makeInvoice(s:State,a:Action,channel?:'service',order?:WholesaleOrder,workLines:Line[]=[]){
  const mode=channel??oneOf(a.channel,['retail','wholesale']);const c=mode==='wholesale'?{...(wholesaleAccounts(s).find(c=>c.id===a.customerId)??pick(s.customers,a.customerId)),homeName:undefined,address:undefined}:pick(s.customers,a.customerId);const warehouse=oneOf(a.warehouse,s.settings.warehouses);
  if(!Array.isArray(a.lines)||a.lines.length>50)fail('invalid');
+ const discount=orderDiscount(a,mode==='wholesale'?c.discount??0:(c as Customer).serviceDiscount??0);
  const combined=new Map<string,number>();for(const l of a.lines){pick(s.products,l.productId);combined.set(l.productId,(combined.get(l.productId)??0)+num(l.qty,1,100000))}
- const lines:Line[]=[...combined].map(([pid,q])=>{const p=pick(s.products,pid);return {productId:p.id,name:p.name,ar:p.ar,qty:q,price:order?pick(order.lines.map(l=>({...l,id:l.productId})),p.id).price:priceFor(p,q,mode,mode==='wholesale'?c.discount:(c as Customer).serviceDiscount??0),...(mode==='wholesale'?{}:{basePrice:p.retail,discountPercent:(c as Customer).serviceDiscount??0}),cost:p.cost}});
+ const lines:Line[]=[...combined].map(([pid,q])=>{const p=pick(s.products,pid);return {productId:p.id,name:p.name,ar:p.ar,qty:q,price:order?pick(order.lines.map(l=>({...l,id:l.productId})),p.id).price:priceFor(p,q,mode,discount),...(mode==='wholesale'?{}:{basePrice:p.retail,discountPercent:discount}),cost:p.cost}});
  lines.push(...workLines);
  const service=num(a.service??0);if(!lines.length&&!service)fail('empty');const net=lines.reduce((n,l)=>n+l.price*l.qty,0)+service;num(net);const tax=Math.round(net*(order?.rate??s.settings.tax)/10000);const total=net+tax;num(total);const paid=num(a.paid??0,0,total);const inv:Invoice={id:id(),number:`SF-${String(s.invoices.length+1).padStart(4,'0')}`,customerId:c.id,customerName:c.name,homeName:c.homeName??c.address,date:today(),channel:mode,warehouse,lines,service,net,tax,total,paid,rate:order?.rate??s.settings.tax};
  if(paid)inv.payments=[{id:id(),date:today(),amount:paid,note:'',source:'cash'}];if(a.deferred)setPaymentPromise(inv,a);
@@ -209,7 +216,7 @@ export function applyAction(input:State,a:Action):State{
    const catalogProductIds=new Set(serviceCatalog(s).map(r=>r.product?.id).filter(Boolean));
    if((a.lines??[]).some((l:any)=>catalogProductIds.has(l.productId)))fail('duplicate');
    const workIds=a.workSelections??[];if(!Array.isArray(workIds)||workIds.length>50||new Set(workIds).size!==workIds.length)fail('invalid');
-   const work=workIds.map((key:string)=>pick((s.settings.workServices??[]).filter(w=>w.category!=='filter'),key)),discount=pick(s.customers,v.customerId).serviceDiscount??0;
+   const work=workIds.map((key:string)=>pick((s.settings.workServices??[]).filter(w=>w.category!=='filter'),key)),discount=orderDiscount(a,pick(s.customers,v.customerId).serviceDiscount??0);
    const workLines:Line[]=work.map((w:WorkService)=>({productId:'work:'+w.id,name:w.name,ar:w.name,qty:1,basePrice:num(w.price,1),discountPercent:discount,price:Math.round(w.price*(100-discount)/100),cost:0}));
    const lines=[...(a.lines??[])],indexes:number[]=[];
    for(const type of selected){
@@ -241,7 +248,7 @@ export function applyAction(input:State,a:Action):State{
     const qty=num(chosen?.qty??component.stockQty??1,1,1000);
     lines.push({productId,qty});component.stockProductId=productId;component.stockQty=qty;
    }
-   a={...a,lines,warehouse:car??'main'};if(lines.length&&!car)fail('technicianStock');
+   a={...a,lines,warehouse:car??'main'};if(stockChecks(s)&&lines.length&&!car)fail('technicianStock');
   }
   if(a._replacementIndexes)a={...a,componentIndexes:a._replacementIndexes};
   if(car)a={...a,warehouse:car};
