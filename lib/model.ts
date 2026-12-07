@@ -1,6 +1,6 @@
 import {deviceTypes,deviceAccessories,type DeviceAccessory} from './device-types.ts';
 import {technicianCashReport,invoiceTechnician,type ShiftClosure} from './technician-cash.ts';
-import {serviceOptions,serviceCatalog,replacementIndexes,type ServiceCatalogEntry,type WorkService} from './service-catalog.ts';
+import {serviceOptions,serviceCatalog,replacementIndexes,componentGroup,type ServiceCatalogEntry,type WorkService} from './service-catalog.ts';
 import {validPoint,mapSearchUrl,type HomePoint} from './location.ts';
 export type Lang = 'ru' | 'ar';
 export type Product = { id:string; name:string; ar:string; sku:string; category:string; cost:number; retail:number; wholesale:number; bulk:number; minimum:number; stock:Record<string,number> };
@@ -26,7 +26,7 @@ export type ChatAttachment = {id?:string;providerId?:string;name:string;mime:str
 export type InboxMessage = {id:string;phone:string;senderId?:string;customerId:string;name:string;body:string;type:string;timestamp:string;read:boolean;direction?:'in'|'out';status?:'pending'|'sent'|'delivered'|'read'|'failed'|'unknown'|'demo';providerId?:string;replyTo?:string;starred?:boolean;attachment?:ChatAttachment;errorCode?:string;homeId?:string};
 export type ChatPreferences = {pinned?:boolean;archived?:boolean;unread?:boolean};
 export type ServiceZone = {id:string;name:string;districts:string[];primary:string;backup:string};
-export type State = {shiftClosures?:ShiftClosure[];wholesaleAccounts?:WholesaleAccount[];wholesaleOrders?:WholesaleOrder[];wholesaleCredits?:WholesaleCredit[]; inbox?:InboxMessage[]; chats?:Record<string,ChatPreferences>; maintenance?:Maintenance[]; products:Product[]; customers:Customer[]; devices:Device[]; visits:Visit[]; invoices:Invoice[]; purchases:Purchase[]; expenses:{id:string;date:string;name:string;amount:number}[]; entries:Entry[]; movements:Movement[]; campaigns:Campaign[]; audit:{id:string;date:string;action:string;ref:string}[]; settings:{stockChecks?:boolean;workServices?:WorkService[];serviceCatalog?:ServiceCatalogEntry[];taxNumber?:string;nationalAddress?:string;commercialRegistration?:string;technicianWarehouses?:{tech:string;warehouse:string}[];technicianAccess?:{email:string;tech:string}[];zones?:ServiceZone[];filterTypes?:FilterType[];name:string;tax:number;techs:string[];warehouses:string[]}; applied:string[] };
+export type State = {shiftClosures?:ShiftClosure[];wholesaleAccounts?:WholesaleAccount[];wholesaleOrders?:WholesaleOrder[];wholesaleCredits?:WholesaleCredit[]; inbox?:InboxMessage[]; chats?:Record<string,ChatPreferences>; maintenance?:Maintenance[]; products:Product[]; customers:Customer[]; devices:Device[]; visits:Visit[]; invoices:Invoice[]; purchases:Purchase[]; expenses:{id:string;date:string;name:string;amount:number}[]; entries:Entry[]; movements:Movement[]; campaigns:Campaign[]; audit:{id:string;date:string;action:string;ref:string}[]; settings:{replacementIntervals?:number;stockChecks?:boolean;workServices?:WorkService[];serviceCatalog?:ServiceCatalogEntry[];taxNumber?:string;nationalAddress?:string;commercialRegistration?:string;technicianWarehouses?:{tech:string;warehouse:string}[];technicianAccess?:{email:string;tech:string}[];zones?:ServiceZone[];filterTypes?:FilterType[];name:string;tax:number;techs:string[];warehouses:string[]}; applied:string[] };
 export type Action = {type:string; [key:string]:any};
 export class DomainError extends Error { code:string; constructor(code:string){super(code);this.code=code} }
 export const today = () => new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
@@ -50,6 +50,12 @@ export function normalizeWorkCalendar(input:State):State{
   }
   if(c.confirmations)c.confirmations=c.confirmations.filter(x=>!isTechnicianDayOff(x.date)&&!moved.has(x.date));
   if(c.nextCall)c.nextCall=callWorkingDate(c.nextCall);
+ }
+ // One-time move to owner intervals: primary 3, boost 12, membrane 24 months; next dates follow the last actual replacement.
+ if((s.settings.replacementIntervals??0)<2){
+  const months:Record<string,number>={primary:3,boost:12,membrane:24};
+  for(const d of s.devices)for(const c of d.components){const m=months[componentGroup(c)];if(m&&c.last){c.months=m;c.due=monthsAfter(c.last,m)}}
+  s.settings.replacementIntervals=2;
  }
  return s;
 }
@@ -87,7 +93,7 @@ export function priceFor(p:Product,qty:number,channel:string,discount=0){return 
 export function stockTotal(p:Product){return Object.values(p.stock).reduce((a,b)=>a+b,0)}
 export function technicianWarehouse(s:State,tech:string){return s.settings.technicianWarehouses?.find(w=>w.tech===tech)?.warehouse}
 export function warehouseLabel(s:State,warehouse:string,ar=false){const tech=s.settings.technicianWarehouses?.find(w=>w.warehouse===warehouse)?.tech;return tech?(ar?'سيارة الفني · ':'Машина · ')+tech:warehouse==='main'?(ar?'المستودع الرئيسي':'Основной склад'):warehouse}
-export function emptyState():State{return {products:[],customers:[],devices:[],visits:[],invoices:[],purchases:[],expenses:[],entries:[],movements:[],campaigns:[],audit:[],applied:[],settings:{name:'Safa',tax:0,techs:[],warehouses:['main']}}}
+export function emptyState():State{return {products:[],customers:[],devices:[],visits:[],invoices:[],purchases:[],expenses:[],entries:[],movements:[],campaigns:[],audit:[],applied:[],settings:{name:'Safa',tax:0,techs:[],warehouses:['main'],replacementIntervals:2}}}
 function journal(s:State,ref:string,description:string,debit:string,credit:string,amount:number,d=today()){if(amount)s.entries.push({id:id(),date:d,ref,description,debit,credit,amount:num(amount)});}
 // Stock checks for sales are paused until the main warehouse and the technicians' cars are filled in.
 // While off, sales may take stock below zero and technicians without a car warehouse sell from 'main'.
