@@ -1,6 +1,7 @@
 import handler from "vinext/server/fetch-handler";
 import { runWithConnectorBinding } from "../lib/connector-context";
 import type { ConnectorBinding } from "../lib/connector-contract.mjs";
+import { withPasswordAuth } from "./password-auth";
 
 const worker = {
   fetch(request: Request, env: Cloudflare.Env, ctx: ExecutionContext<{ CONNECTORS?: ConnectorBinding }>) {
@@ -23,7 +24,13 @@ const worker = {
         },
       };
     }
-    return runWithConnectorBinding(binding, () => handler.fetch(request, env, ctx));
+    const run = (req: Request) => runWithConnectorBinding(binding, () => handler.fetch(req, env, ctx));
+    // Self-hosted deploys (APP_PASSWORD secret set) sign in with a shared
+    // password; ChatGPT Sites and local dev keep their own sign-in.
+    if (!import.meta.env.DEV && env.APP_PASSWORD) {
+      return withPasswordAuth(request, env, run);
+    }
+    return run(request);
   },
 };
 
