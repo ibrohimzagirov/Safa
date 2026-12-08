@@ -137,3 +137,5 @@ dialog.client-history-screen{width:100%;max-width:100%;height:100dvh;max-height:
 .ch-lines{list-style:none;margin:6px 0 0;padding:0}.ch-lines li{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px dashed var(--line);font-size:14px}.ch-lines li:last-child{border-bottom:0}
 .ch-foot{display:block;margin-top:10px;color:var(--muted);font-size:13px}
 .discount-options{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.discount-options input{width:76px;padding:6px 8px;border:1px solid var(--line);border-radius:7px;background:var(--surface)}
+
+.new-device{border:1px dashed var(--border,#cbd5e1);border-radius:12px;padding:12px;margin:10px 0}
