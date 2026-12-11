@@ -211,6 +211,43 @@ export function applyAction(input:State,a:Action):State{
  case 'dispatch':{const target=date(a.date);if(target<today())fail('date');if(isTechnicianDayOff(target))fail('technicianOff');const tech=oneOf(a.tech,s.settings.techs);if(s.shiftClosures?.some(c=>c.tech===tech&&c.day===target))fail('shiftClosed');if(!Array.isArray(a.customerIds)||!a.customerIds.length||a.customerIds.length>200)fail('invalid');for(const cid of new Set<string>(a.customerIds)){const c=pick(s.customers,cid);c.nextServiceDate=target;const devices=s.devices.filter(d=>d.customerId===cid&& (d.components.some(f=>f.due<=target)||(d.periodic&&d.periodic.due<=target)));const active=s.visits.filter(v=>v.customerId===cid&&!['completed','cancelled'].includes(v.status));const candidates=[...new Set([...devices.map(d=>d.id),...active.filter(v=>v.date===target).map(v=>v.deviceId)])];if(!candidates.length)candidates.push(s.devices.find(d=>d.customerId===cid)?.id??'');for(const deviceId of candidates){const visit=active.find(v=>v.deviceId===deviceId);if(visit){visit.date=target;visit.tech=tech;visit.time='';visit.status='scheduled';}else{s.visits.unshift({id:id(),customerId:cid,deviceId,date:target,time:'',tech,type:'replacement',status:'scheduled',note:'Назначено по району / تعيين حسب الحي'})}}(c.contacts??=[]).unshift({id:id(),date:new Date().toISOString(),note:'План / الجدول: '+target+' · '+tech})}ref=target;break}
  case 'inboxRead':{const m=pick(s.inbox??[],a.id);m.read=true;ref=m.id;break}
  case 'visit':{pick(s.customers,a.customerId);if(a.deviceId&&pick(s.devices,a.deviceId).customerId!==a.customerId)fail('invalid');const visit:Visit={id:id(),customerId:a.customerId,deviceId:a.deviceId??'',date:date(a.date),time:a.time?text(a.time,5):'',tech:oneOf(a.tech,s.settings.techs),type:oneOf(a.kind,['replacement','installation','repair']),status:'scheduled',note:typeof a.note==='string'?a.note.slice(0,1000):''};if(s.shiftClosures?.some(c=>c.tech===visit.tech&&c.day===visit.date))fail('shiftClosed');if(isTechnicianDayOff(visit.date))fail('technicianOff');if(visit.time&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(visit.time))fail('date');if(s.visits.some(v=>v.customerId===visit.customerId&&sameDeviceSlot(v.deviceId,visit.deviceId)&&(v.completedDate??v.date)===visit.date&&v.status!=='cancelled'))fail('sameDay');if(visit.time&&s.visits.some(v=>v.date===visit.date&&v.time===visit.time&&v.tech===visit.tech&&!['completed','cancelled'].includes(v.status)))fail('conflict');s.visits.unshift(visit);ref=visit.id;break}
+ case 'visitEdit':{
+  // Edit any visit from the client history, including completed ones. Money (invoice, payments) is never touched here.
+  const v=pick(s.visits,a.id),done=v.status==='completed',newDate=date(a.date);
+  const oldDate=done?(serviceCompletedDate(s,v)??v.date):v.date;
+  if(done&&newDate>today())fail('date');
+  if(newDate!==oldDate){
+   if(!done&&isTechnicianDayOff(newDate))fail('technicianOff');
+   if(v.status!=='cancelled'&&s.visits.some(x=>x.id!==v.id&&x.customerId===v.customerId&&sameDeviceSlot(x.deviceId,v.deviceId)&&(x.status==='completed'?(serviceCompletedDate(s,x)??x.date):x.date)===newDate&&x.status!=='cancelled'))fail('sameDay');
+  }
+  if(a.tech!==undefined&&a.tech!==v.tech){if(v.invoiceId)fail('visitInvoiced');v.tech=oneOf(a.tech,s.settings.techs)}
+  if(a.time!==undefined){const time=typeof a.time==='string'?a.time.trim():'';if(time&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(time))fail('date');v.time=time}
+  if(a.kind!==undefined&&a.kind!==v.type)v.type=oneOf(a.kind,['replacement','installation','repair']);
+  const clean=(x:unknown,max:number)=>typeof x==='string'?x.trim().slice(0,max):'';
+  if(a.note!==undefined)v.note=clean(a.note,1000);
+  if(a.nextWork!==undefined)v.nextWork=clean(a.nextWork,1000)||undefined;
+  if(a.serviceDescription!==undefined)v.serviceDescription=clean(a.serviceDescription,300)||undefined;
+  if(!done)v.date=newDate;else v.completedDate=newDate;
+  const d=done&&v.deviceId?s.devices.find(x=>x.id===v.deviceId):undefined;
+  if(d){
+   if(newDate<d.installed)fail('date');
+   const list=(s.maintenance??=[]),h=list.find(x=>x.visitId===v.id&&x.deviceId===d.id),hd=h?.date??oldDate;
+   let indexes=new Set<number>(h?.components.map(c=>c.index)??[]);
+   if(a.componentIndexes!==undefined){if(!Array.isArray(a.componentIndexes)||a.componentIndexes.length>d.components.length)fail('invalid');indexes=new Set<number>(a.componentIndexes.map((i:unknown)=>num(i,0,d.components.length-1)))}
+   const periodic=a.periodic!==undefined?a.periodic===true&&!!d.periodic:!!h?.periodic;
+   const others=list.filter(x=>x!==h&&x.deviceId===d.id);
+   const latestOther=(match:(x:Maintenance)=>boolean)=>others.filter(match).map(x=>x.date).sort().pop();
+   const previous=new Map<number,string>();
+   // Undo this visit's effect on the device where it is still the latest replacement, then apply the edited version.
+   for(const c of h?.components??[]){const comp=d.components[c.index];if(!comp)continue;previous.set(c.index,c.previousDue);if(comp.last===hd){comp.due=c.previousDue;comp.last=latestOther(x=>x.components.some(y=>y.index===c.index))??monthsAfter(c.previousDue,-comp.months)}}
+   if(h?.periodic&&d.periodic&&d.periodic.last===hd){d.periodic.last=latestOther(x=>!!x.periodic)??d.installed;d.periodic.due=monthsAfter(d.periodic.last,d.periodic.months)}
+   const components:Maintenance['components']=[];
+   for(const i of [...indexes].sort((x,y)=>x-y)){const comp=d.components[i],previousDue=previous.get(i)??comp.due;if(newDate>=comp.last){comp.last=newDate;comp.due=monthsAfter(newDate,comp.months)}components.push({index:i,name:comp.name,previousDue,nextDue:monthsAfter(newDate,comp.months)})}
+   if(periodic&&d.periodic&&newDate>=d.periodic.last){d.periodic.last=newDate;d.periodic.due=monthsAfter(newDate,d.periodic.months)}
+   if(components.length||periodic){if(h){h.date=newDate;h.components=components;h.periodic=periodic}else list.unshift({id:id(),deviceId:d.id,visitId:v.id,date:newDate,components,periodic})}
+   else if(h)s.maintenance=list.filter(x=>x!==h);
+  }
+  ref=v.id;break}
  case 'deleteVisit':{const v=pick(s.visits,a.id);if(v.status==='completed'||v.invoiceId)fail('closed');s.visits=s.visits.filter(x=>x.id!==v.id);ref=v.id;break}
  case 'visitStatus':{const v=pick(s.visits,a.id);if(['completed','cancelled'].includes(v.status))fail('closed');v.status=oneOf(a.status,['enroute','cancelled']);ref=v.id;break}
  case 'recordService':{const customerId=text(a.customerId),tech=oneOf(a.tech,s.settings.techs),performed=date(a.performedDate??today()),visitId=text(a.id,80);pick(s.customers,customerId);if(s.visits.some(v=>v.id===visitId))fail('duplicate');if(a.deviceId&&pick(s.devices,a.deviceId).customerId!==customerId)fail('invalid');if(s.visits.some(v=>v.customerId===customerId&&v.deviceId===(a.deviceId??'')&&v.tech===tech&&v.date===performed&&!['completed','cancelled'].includes(v.status)))fail('conflict');if(s.visits.some(v=>v.customerId===customerId&&sameDeviceSlot(v.deviceId,a.deviceId??'')&&(v.completedDate??v.date)===performed&&v.status!=='cancelled'))fail('sameDay');s.visits.unshift({id:visitId,customerId,deviceId:a.deviceId??'',tech,date:performed,time:'',type:'replacement',status:'scheduled',note:''});return applyAction(s,{...a,type:'completeVisit',id:visitId})}

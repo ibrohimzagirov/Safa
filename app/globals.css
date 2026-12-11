@@ -139,3 +139,14 @@ dialog.client-history-screen{width:100%;max-width:100%;height:100dvh;max-height:
 .discount-options{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.discount-options input{width:76px;padding:6px 8px;border:1px solid var(--line);border-radius:7px;background:var(--surface)}
 
 .new-device{border:1px dashed var(--border,#cbd5e1);border-radius:12px;padding:12px;margin:10px 0}
+.ch-count{min-width:24px;padding:1px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent-ink);font-size:13px;font-weight:600}
+.ch-tabs{display:flex;gap:6px;margin-bottom:6px;padding:4px;background:var(--surface-soft);border:1px solid var(--line);border-radius:12px}.ch-tabs button{flex:1;min-height:40px;border:0;border-radius:9px;background:transparent;font-size:14px;color:var(--muted)}.ch-tabs button.active{background:var(--surface);color:var(--ink);font-weight:600;box-shadow:var(--shadow)}
+.ch-badges{display:flex;gap:6px;flex-wrap:wrap}.ch-status{font-size:12px;padding:3px 9px;border-radius:999px;background:var(--accent-soft);color:var(--accent-ink)}.ch-status-scheduled,.ch-status-enroute{background:#e8f0fe;color:#2f5fb3}.ch-status-cancelled{background:#fcedea;color:#a44139}
+.ch-upcoming-title{background:#e8f0fe;color:#2f5fb3}.ch-upcoming .ch-dot{background:#e8f0fe;color:#2f5fb3}.ch-cancelled .ch-card{opacity:.7}.ch-cancelled .ch-dot{background:#fcedea;color:#a44139}
+.ch-edit{display:inline-flex;align-items:center;gap:6px;margin-top:12px;min-height:40px;padding:8px 14px;border:1px solid var(--line);border-radius:10px;background:var(--surface-soft);font-size:14px;font-weight:550;color:var(--accent-ink)}.ch-edit:hover{background:var(--accent-soft)}
+.ch-saved{display:flex;align-items:center;gap:6px;color:#1f7a4d!important;font-size:14px!important;font-weight:550}
+.visit-editor{display:grid;gap:12px;margin-top:10px}.visit-editor-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}.visit-editor .field>span{font-size:13px;color:var(--muted)}.visit-editor .footnote{margin:0}
+.visit-editor-filters{border:0;margin:0;padding:0;min-width:0}.visit-editor-filters legend{font-size:13px;color:var(--muted);margin-bottom:8px;padding:0}
+.ch-pick{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:6px}.ch-pick label{display:flex;align-items:center;gap:8px;min-height:42px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface-soft);font-size:14px;cursor:pointer}.ch-pick label.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent-ink);font-weight:550}.ch-pick input{width:18px;height:18px;accent-color:var(--accent);margin:0}
+.visit-editor-actions{display:flex;gap:10px;justify-content:flex-end}.visit-editor-actions .button{min-height:44px}
+@media(max-width:760px){.visit-editor-actions .button{flex:1;justify-content:center}}

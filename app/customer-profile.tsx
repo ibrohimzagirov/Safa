@@ -3,7 +3,7 @@ import {DeviceAccessoryInfo} from './device-accessories';
 import {MobileTable} from './responsive-table';
 import React,{useState} from 'react';
 import {HomePayments} from './payment-status';
-import HomeWorkHistory from './home-work-history';
+import HomeWorkHistory,{type SaveVisit} from './home-work-history';
 import InstallationInfo from './installation-info';
 import {HomeLocation} from './home-location';
 import {Phone,MapPin,MessageCircle,CalendarDays,Clock,Edit3} from 'lucide-react';
@@ -13,14 +13,14 @@ import {DeviceHistory} from './device-history';
 import {maxHomeDevices} from '../lib/device-types';
 import {normalizePhone,reminderText} from '../lib/whatsapp';
 
-export default function CustomerProfile({customer:c,state:s,ar,open,inbox}:{customer:Customer;state:State;ar:boolean;open:(kind:string,item?:any)=>void;inbox:()=>void}){
+export default function CustomerProfile({customer:c,state:s,ar,open,inbox,saveVisit}:{saveVisit?:SaveVisit;customer:Customer;state:State;ar:boolean;open:(kind:string,item?:any)=>void;inbox:()=>void}){
  const t=(r:string,a:string)=>ar?a:r,phone=normalizePhone(c.phone);
  const visits=s.visits.filter(v=>v.customerId===c.id).sort((a,b)=>a.date.localeCompare(b.date));
  const lastWork=visits.filter(v=>v.status==='completed').sort((a,b)=>(b.completedDate??b.date).localeCompare(a.completedDate??a.date))[0];
  const next=c.nextServiceDate??visits.find(v=>!['completed','cancelled'].includes(v.status))?.date;
  const [message,setMessage]=useState(reminderText(s,c,next??homeServicePlan(s,c.id)[0]?.date));
  return <div className="dialog-body customer-profile">{customerHomes(s,c).length>1&&<button className="text-link home-back" onClick={()=>open('contactDetails',c)}>{t('Все дома клиента','جميع منازل العميل')} · {c.name}</button>}<div className="profile"><span className="avatar large">{c.name.slice(0,1)}</span><h3>{c.name}</h3><strong>{homeTitle(c,ar)}</strong><small dir="ltr">№ {c.id.slice(0,8).toUpperCase()}</small><span dir="ltr">{c.phone||t('Номер не передан WhatsApp','لم يرسل واتساب رقم الجوال')}</span></div><div className="profile-actions">{phone&&<a className="button primary" href={'tel:+'+phone}><Phone size={17}/>{t('Позвонить','اتصال')}</a>}<button className="button secondary" onClick={()=>open('customerUpdate',c)}><Edit3 size={17}/>{t('Изменить карточку','تعديل الملف')}</button><button className="button secondary" onClick={inbox}><MessageCircle size={17}/>{t('Переписка','المحادثات')}</button></div>
- <div className="profile-actions"><button className="button primary" onClick={()=>open('recordService',c)}>{t('Записать обслуживание','صيانة')}</button><button className="button secondary" onClick={()=>open('customerUpdate',c)}>{s.devices.some(d=>d.customerId===c.id)?t('Аппараты: добавить или изменить','الأجهزة: إضافة أو تعديل'):t('Выбрать тип аппарата','اختيار نوع الجهاز')}</button></div><HomeWorkHistory state={s} customerId={c.id} ar={ar}/>
+ <div className="profile-actions"><button className="button primary" onClick={()=>open('recordService',c)}>{t('Записать обслуживание','صيانة')}</button><button className="button secondary" onClick={()=>open('customerUpdate',c)}>{s.devices.some(d=>d.customerId===c.id)?t('Аппараты: добавить или изменить','الأجهزة: إضافة أو تعديل'):t('Выбрать тип аппарата','اختيار نوع الجهاز')}</button></div><HomeWorkHistory state={s} customerId={c.id} ar={ar} save={saveVisit}/>
  <section className="profile-section"><div className="panel-header"><h3>{t('Постоянная скидка клиента','خصم العميل الدائم')}</h3><button className="mini-button" onClick={()=>open('customerServiceDiscount',c)}>{t('Изменить скидку','تعديل الخصم')}</button></div><strong>{c.serviceDiscount??0}%</strong><p className="footnote">{t('Применяется автоматически к рознице и заменам во всех домах клиента. Изменяет только собственник.','يُطبق تلقائيًا على التجزئة والاستبدالات في جميع منازل العميل. يغيّره المالك فقط.')}</p></section>
  <section className="profile-section"><div className="panel-header"><h3>{t('Дома этого клиента','منازل هذا العميل')}</h3><button className="mini-button" onClick={()=>open('customerHome',c)}>{t('Добавить дом этому клиенту','إضافة منزل لهذا العميل')}</button></div><div className="home-switcher">{customerHomes(s,c).map(h=><button key={h.id} aria-pressed={h.id===c.id} className={h.id===c.id?'selected':''} onClick={()=>open('customerDetails',h)}><strong>{homeTitle(h,ar)}</strong><small>{h.district} · {h.address}</small></button>)}</div></section>
  <div className="detail-grid"><div><span>{t('Описание дома / как проехать','وصف المنزل / كيفية الوصول')}</span><strong>{c.address}</strong></div><div><span>{t('Район','الحي')}</span><strong>{c.district}</strong></div><div><span>{t('Тип аппарата','نوع الجهاز')}</span><strong>{homeDevices(s,c.id).map(d=>d.model).join(' · ')||t('Не указан','غير مسجل')}</strong></div><div><span>{t('Согласованный день','اليوم المتفق عليه')}</span><strong>{next??t('Не назначен','لم يحدد')}</strong></div></div><HomePayments customerId={c.id} state={s} ar={ar} open={open}/><HomeLocation customer={c} ar={ar} onEdit={()=>open('customerUpdate',c)}/>
